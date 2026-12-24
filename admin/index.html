@@ -95,6 +95,13 @@ input{font-family:inherit}
 .pause-sub{font-size:11px;color:var(--t3);font-weight:500;margin-top:2px}
 .pause-opts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .pause-opts .btn{justify-content:center}
+.acc-bar{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:12px;font-weight:600;color:var(--t3)}
+.acc-bar select{flex:1;min-width:0;background:var(--card);border:1.5px solid var(--border2);border-radius:8px;color:var(--t1);font:13px 'Inter',sans-serif;font-weight:600;padding:7px 9px;outline:none}
+.acc-state{font-size:11px;font-weight:600;white-space:nowrap}
+.acc-ok{color:#16A34A}.acc-bad{color:var(--dn)}
+.cmd{display:flex;gap:6px;align-items:center;margin:6px 0}
+.cmd code{flex:1;min-width:0;overflow-x:auto;white-space:normal;word-break:break-all;font:11px 'JetBrains Mono',monospace;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:7px 9px;color:var(--t1)}
+.help-txt{font-size:12px;color:var(--t2);line-height:1.55}
 .noaccess{max-width:420px;margin:80px auto;text-align:center;color:var(--t2);font-size:14px;line-height:1.6}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;background:var(--card);border:1px solid var(--border);font-size:12px;color:var(--t3);font-weight:500;box-shadow:0 1px 3px rgba(27,58,107,.06)}
 .chip-dot{width:7px;height:7px;border-radius:50%;background:var(--t3)}
@@ -162,7 +169,8 @@ tr:hover td{background:var(--card2)}
 .pag-jump{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--t3)}
 .pag-jump input{width:56px;background:var(--card);border:1.5px solid var(--border2);border-radius:7px;color:var(--t1);font:12px 'Inter',sans-serif;padding:5px 7px;outline:none;text-align:center;-moz-appearance:textfield}
 .pag-jump input::-webkit-inner-spin-button{-webkit-appearance:none}
-.log-sel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.log-sel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
+@media(max-width:760px){.log-sel{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .log-sel select{width:100%;min-width:0;background:var(--card);border:1.5px solid var(--border2);border-radius:8px;color:var(--t2);font:12px 'Inter',sans-serif;font-weight:500;padding:7px 9px;outline:none}
 .log-sel select:focus{border-color:var(--navy)}
 @media(max-width:520px){.log-sel{grid-template-columns:1fr}}
@@ -187,7 +195,7 @@ tr:hover td{background:var(--card2)}
 /* MODAL */
 .overlay{position:fixed;inset:0;background:rgba(15,25,50,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;place-items:center;z-index:100;padding:16px;opacity:0;pointer-events:none;transition:opacity .2s}
 .overlay.open{opacity:1;pointer-events:auto}
-.modal{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:26px;width:min(480px,100%);box-shadow:0 20px 60px rgba(15,25,50,.15);transform:translateY(10px)scale(.97);transition:transform .2s}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:26px;width:min(480px,100%);min-width:0;max-height:calc(100vh - 32px);overflow-y:auto;box-shadow:0 20px 60px rgba(15,25,50,.15);transform:translateY(10px)scale(.97);transition:transform .2s}
 .overlay.open .modal{transform:translateY(0)scale(1)}
 .modal-title{font-size:17px;font-weight:700;letter-spacing:-.3px;color:var(--navy);margin-bottom:20px}
 .field{margin-bottom:14px}
@@ -241,6 +249,7 @@ tr:hover td{background:var(--card2)}
   <button class="nav-btn on" data-tab="rates">💸 Курсы</button>
   <button class="nav-btn"    data-tab="channels">📡 Каналы</button>
   <button class="nav-btn"    data-tab="templates">📝 Шаблоны</button>
+  <button class="nav-btn"    data-tab="accounts">👤 Аккаунты</button>
   <button class="nav-btn"    data-tab="logs">📋 Логи</button>
 </nav>
 
@@ -260,6 +269,12 @@ tr:hover td{background:var(--card2)}
     </div>
   </div>
   <button class="btn-publish" id="saveBtn" onclick="saveRates()" disabled>Опубликовать</button>
+</div>
+
+<div class="acc-bar hidden" id="accBar">
+  <span>Аккаунт</span>
+  <select id="accSel" onchange="setAccount(this.value)"></select>
+  <span class="acc-state" id="accState"></span>
 </div>
 
 <!-- CHANNELS -->
@@ -284,6 +299,17 @@ tr:hover td{background:var(--card2)}
   </div>
 </div>
 
+<!-- ACCOUNTS -->
+<div id="pane-accounts" class="hidden">
+  <div class="sec-hd">
+    <span class="sec-lbl">Аккаунты рассылки</span>
+    <button class="btn btn-p btn-sm" onclick="openConnect()">+ Подключить</button>
+  </div>
+  <div class="card">
+    <div class="ch-list" id="accWrap"><div class="loading"><span class="spinner"></span>Загружаем...</div></div>
+  </div>
+</div>
+
 <!-- LOGS -->
 <div id="pane-logs" class="hidden">
   <div class="log-filters" id="logFilters">
@@ -303,6 +329,7 @@ tr:hover td{background:var(--card2)}
   <div class="log-sel">
     <select id="lfChannel" onchange="setLogSel()"><option value="">Все каналы</option></select>
     <select id="lfTemplate" onchange="setLogSel()"><option value="">Все шаблоны</option></select>
+    <select id="lfAccount" onchange="setLogSel()"><option value="">Все аккаунты</option></select>
     <select id="lfStatus" onchange="setLogSel()">
       <option value="">Все статусы</option>
       <option value="success">Успешно</option>
@@ -433,6 +460,52 @@ tr:hover td{background:var(--card2)}
   </div>
 </div>
 
+<div class="overlay" id="accOverlay" onclick="if(event.target===this)closeAccModal()">
+  <div class="modal">
+    <div class="modal-title">Аккаунт</div>
+    <input type="hidden" id="aRowId">
+    <div class="field">
+      <label>Название</label>
+      <input type="text" id="aName">
+    </div>
+    <div class="field">
+      <label>Заметка</label>
+      <input type="text" id="aNote" placeholder="например, чей номер">
+    </div>
+    <div class="field">
+      <label>Рассылка с этого аккаунта</label>
+      <div class="seg">
+        <button class="seg-btn on" id="aOn"  onclick="setAccActive(true)">✓ Включена</button>
+        <button class="seg-btn"    id="aOff" onclick="setAccActive(false)">⏸ Выключена</button>
+      </div>
+    </div>
+    <div class="field" id="aRelogin"></div>
+    <div class="modal-footer">
+      <button class="btn btn-g" onclick="closeAccModal()">Отмена</button>
+      <button class="btn btn-p" id="aSave" onclick="saveAccount()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="connOverlay" onclick="if(event.target===this)closeConnect()">
+  <div class="modal">
+    <div class="modal-title">Подключить аккаунт</div>
+    <div class="help-txt">Подключение делается в терминале на сервере. Номер, код из Telegram и облачный пароль вводит владелец аккаунта.</div>
+    <div class="field" style="margin-top:12px">
+      <label>1. Зайти на сервер</label>
+      <div class="cmd"><code>ssh mirovps</code><button class="btn btn-g btn-sm" onclick="copyCmd(this)">Копировать</button></div>
+    </div>
+    <div class="field">
+      <label>2. Запустить подключение</label>
+      <div class="cmd"><code>/opt/extra-exchange/venv/bin/python /opt/extra-exchange/add_account.py</code><button class="btn btn-g btn-sm" onclick="copyCmd(this)">Копировать</button></div>
+    </div>
+    <div class="help-txt">После подключения аккаунт появится в списке. Затем добавьте ему шаблоны и каналы. Аккаунт должен состоять в канале, где лежат его посты-шаблоны, и иметь право писать в свои чаты.</div>
+    <div class="modal-footer">
+      <button class="btn btn-g" onclick="closeConnect();loadAccounts()">Готово</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -446,6 +519,7 @@ const CURR={
 const ORDER=['USD_OLD','USD_NEW','EUR','EUR_500'];
 
 let rates=[],channels=[],templates=[],tplLoaded=false,dirty=false,_media='pinned',_active=true;
+let accounts=[],curAccount='',_accActive=true,logAccount='';
 let logData=null,logPage=1,logChannel='',logTemplate='',logStatus='';const PAGE=100;
 let logFilter='today',customFrom='',customTo='';
 
@@ -454,8 +528,10 @@ document.querySelectorAll('.nav-btn').forEach(btn=>{
   btn.addEventListener('click',()=>{
     const n=btn.dataset.tab;
     document.querySelectorAll('.nav-btn').forEach(t=>t.classList.toggle('on',t===btn));
-    ['rates','channels','templates','logs'].forEach(p=>
+    ['rates','channels','templates','accounts','logs'].forEach(p=>
       document.getElementById('pane-'+p).classList.toggle('hidden',p!==n));
+    document.getElementById('accBar').classList.toggle('hidden',!['channels','templates'].includes(n));
+    if(n==='accounts')loadAccounts();
     if(n==='channels'&&!channels.length)loadChannels();
     if(n==='templates')loadTemplates();
     if(n==='logs')loadLogs();
@@ -672,12 +748,15 @@ async function loadChannels(){
     document.getElementById('chWrap').innerHTML=`<div class="loading" style="color:var(--dn)">Ошибка: ${e.message}</div>`;
   }
 }
+function accChannels(){return channels.filter(c=>c.account_id===curAccount)}
+function accTemplates(){return templates.filter(t=>t.account_id===curAccount)}
 function renderChannels(){
   const wrap=document.getElementById('chWrap');
-  if(!channels.length){
-    wrap.innerHTML='<div class="empty"><div class="empty-ico">📡</div><div class="empty-txt">Каналов пока нет</div></div>';return;
+  const list=accChannels();
+  if(!list.length){
+    wrap.innerHTML='<div class="empty"><div class="empty-ico">📡</div><div class="empty-txt">У этого аккаунта каналов пока нет</div></div>';return;
   }
-  wrap.innerHTML=channels.map(ch=>`
+  wrap.innerHTML=list.map(ch=>`
     <div class="ch-card">
       <div class="ch-dot ${ch.active?'on':'off'}"></div>
       <div class="ch-info">
@@ -701,10 +780,11 @@ function renderChannels(){
 async function openModal(ch){
   if(!tplLoaded){try{await fetchTemplates()}catch(e){toast('Шаблоны не загрузились: '+e.message,'err')}}
   const sel=document.getElementById('fTpl');
-  sel.innerHTML=templates.length
-    ?templates.map(t=>`<option value="${esc(t._id)}">${esc(t.Name||t.link)}</option>`).join('')
-    :'<option value="">Сначала добавьте шаблон</option>';
-  sel.value=templates.some(t=>t._id===ch?.template_id)?ch.template_id:(templates[0]?._id||'');
+  const own=accTemplates();
+  sel.innerHTML=own.length
+    ?own.map(t=>`<option value="${esc(t._id)}">${esc(t.Name||t.link)}</option>`).join('')
+    :'<option value="">Сначала добавьте шаблон этому аккаунту</option>';
+  sel.value=own.some(t=>t._id===ch?.template_id)?ch.template_id:(own[0]?._id||'');
   document.getElementById('mTitle').textContent=ch?'Редактировать канал':'Новый канал';
   document.getElementById('rowId').value=ch?._id||'';
   document.getElementById('fName').value=ch?.Name||'';
@@ -735,7 +815,14 @@ async function saveChannel(){
   const name=document.getElementById('fName').value.trim();
   const chId=document.getElementById('fId').value.trim();
   if(!name||!chId){toast('Заполни название и ID','err');return}
+  if(!curAccount){toast('Сначала выбери аккаунт','err');return}
   if(!document.getElementById('fTpl').value){toast('Выбери шаблон — без него рассылка не идёт','err');return}
+  const norm=v=>String(v||'').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^t\.me\//,'@').replace(/\/$/,'');
+  const dup=channels.find(c=>c._id!==row_id&&norm(c.channel_id)===norm(chId));
+  if(dup){
+    const who=dup.account_id===curAccount?'у этого же аккаунта':`у аккаунта «${accName(dup.account_id)}»`;
+    if(!confirm(`Этот чат уже есть ${who} («${dup.Name}»). Сохранить ещё раз? Тогда в чат будут приходить оба поста.`))return;
+  }
   const interval=parseInt(document.getElementById('fInterval').value)||60;
   const startH=parseInt(document.getElementById('fStart').value);
   const endH=parseInt(document.getElementById('fEnd').value);
@@ -747,7 +834,8 @@ async function saveChannel(){
       interval_minutes:isNaN(interval)?60:interval,
       start_hour:isNaN(startH)?9:startH,
       end_hour:isNaN(endH)?21:endH,
-      template_id:document.getElementById('fTpl').value
+      template_id:document.getElementById('fTpl').value,
+      account_id:curAccount
     });
     toast(row_id?'Обновлено ✓':'Добавлено ✓');closeModal();await loadChannels();
   }catch(e){toast('Ошибка: '+e.message,'err')}
@@ -777,10 +865,11 @@ async function loadTemplates(){
 }
 function renderTemplates(){
   const wrap=document.getElementById('tplWrap');
-  if(!templates.length){
-    wrap.innerHTML='<div class="empty"><div class="empty-ico">📝</div><div class="empty-txt">Шаблонов пока нет — без шаблона каналы не получают рассылку</div></div>';return;
+  const list=accTemplates();
+  if(!list.length){
+    wrap.innerHTML='<div class="empty"><div class="empty-ico">📝</div><div class="empty-txt">У этого аккаунта шаблонов пока нет — без шаблона каналы не получают рассылку</div></div>';return;
   }
-  wrap.innerHTML=templates.map(t=>{
+  wrap.innerHTML=list.map(t=>{
     const used=channels.filter(c=>c.template_id===t._id).length;
     return`
     <div class="ch-card">
@@ -813,7 +902,9 @@ async function saveTemplate(){
   if(!TPL_LINK_RE.test(link)){toast('Ссылка должна быть на пост: t.me/c/123/45 или t.me/канал/45','err');return}
   btn.disabled=true;btn.textContent='...';
   try{
-    await api('POST','xtemplates',{action:row_id?'update':'create',row_id,name,link,note:''});
+    if(!curAccount){toast('Сначала выбери аккаунт','err');return}
+    const keepAcc=templates.find(t=>t._id===row_id)?.account_id||curAccount;
+    await api('POST','xtemplates',{action:row_id?'update':'create',row_id,name,link,note:'',account_id:keepAcc});
     toast(row_id?'Обновлено ✓':'Добавлено ✓');closeTplModal();await loadTemplates();
   }catch(e){toast('Ошибка: '+e.message,'err')}
   finally{btn.disabled=false;btn.textContent='Сохранить'}
@@ -825,6 +916,93 @@ async function delTemplate(id){
   if(!confirm(`Удалить шаблон «${t?.Name||''}»?${warn}`))return;
   try{await api('POST','xtemplates',{action:'delete',row_id:id});toast('Удалено');await loadTemplates()}
   catch(e){toast('Ошибка: '+e.message,'err')}
+}
+
+/* ── ACCOUNTS ── */
+function accName(id){return accounts.find(a=>a._id===id)?.Name||'—'}
+async function loadAccounts(){
+  try{
+    const d=await api('GET','xaccounts');
+    accounts=d.results||[];
+    let saved='';try{saved=localStorage.getItem('ee_account')||''}catch{}
+    if(!accounts.some(a=>a._id===curAccount))curAccount=accounts.some(a=>a._id===saved)?saved:(accounts[0]?._id||'');
+    renderAccBar();renderAccounts();
+    if(channels.length)renderChannels();
+    if(tplLoaded)renderTemplates();
+  }catch(e){
+    const w=document.getElementById('accWrap');
+    if(w)w.innerHTML=`<div class="loading" style="color:var(--dn)">Ошибка: ${e.message}</div>`;
+  }
+}
+function accStatus(a){
+  if(!a.active)return['⏸ выключен','acc-bad'];
+  return a.status==='ok'?['✓ работает','acc-ok']:[`⚠ ${a.status||'ещё не проверялся'}`,'acc-bad'];
+}
+function renderAccBar(){
+  const sel=document.getElementById('accSel');
+  sel.innerHTML=accounts.map(a=>`<option value="${esc(a._id)}">${esc(a.Name)}${a.username?' · @'+esc(a.username):''}</option>`).join('')||'<option value="">Нет аккаунтов</option>';
+  sel.value=curAccount;
+  const a=accounts.find(x=>x._id===curAccount);
+  const st=document.getElementById('accState');
+  if(a){const [t,c]=accStatus(a);st.textContent=t;st.className='acc-state '+c}else st.textContent='';
+}
+function setAccount(id){
+  curAccount=id;try{localStorage.setItem('ee_account',id)}catch{}
+  renderAccBar();renderChannels();renderTemplates();
+}
+function renderAccounts(){
+  const wrap=document.getElementById('accWrap');
+  if(!accounts.length){wrap.innerHTML='<div class="empty"><div class="empty-ico">👤</div><div class="empty-txt">Аккаунтов пока нет</div></div>';return}
+  wrap.innerHTML=accounts.map(a=>{
+    const ch=channels.filter(c=>c.account_id===a._id),tp=templates.filter(t=>t.account_id===a._id);
+    const [st,cls]=accStatus(a);
+    return`<div class="ch-card">
+      <div class="ch-dot ${a.active&&a.status==='ok'?'on':'off'}"></div>
+      <div class="ch-info">
+        <div class="ch-name">${esc(a.Name)}</div>
+        <div class="ch-id">${a.username?'@'+esc(a.username):'—'}${a.note?' · '+esc(a.note):''}</div>
+      </div>
+      <span class="ch-badge ${a.premium?'med':'txt'}">${a.premium?'Premium':'без Premium'}</span>
+      <div class="ch-acts"><button class="btn btn-g btn-sm btn-ico" onclick='openAccModal(${JSON.stringify(a._id)})' title="Ред.">✎</button></div>
+      <div class="ch-meta">
+        <span class="ch-meta-item ${cls}">${esc(st)}</span>
+        <span class="ch-meta-item">📡 каналов: ${ch.filter(c=>c.active).length} из ${ch.length}</span>
+        <span class="ch-meta-item">📝 шаблонов: ${tp.length}</span>
+        ${a.checked_at?`<span class="ch-meta-item">статус с ${esc(a.checked_at)}</span>`:''}
+      </div>
+    </div>`}).join('');
+  if(!channels.length)api('GET','xchannels').then(d=>{channels=d.results||[];renderAccounts()}).catch(()=>{});
+  if(!tplLoaded)fetchTemplates().then(renderAccounts).catch(()=>{});
+}
+function openAccModal(id){
+  const a=accounts.find(x=>x._id===id);if(!a)return;
+  document.getElementById('aRowId').value=a._id;
+  document.getElementById('aName').value=a.Name||'';
+  document.getElementById('aNote').value=a.note||'';
+  setAccActive(!!a.active);
+  document.getElementById('aRelogin').innerHTML=a.status==='ok'?'':`<label>Подключить заново</label><div class="help-txt">Если сессия слетела, на сервере (<code>ssh mirovps</code>) выполните:</div><div class="cmd"><code>/opt/extra-exchange/venv/bin/python /opt/extra-exchange/add_account.py --relogin ${esc(a.session)}</code><button class="btn btn-g btn-sm" onclick="copyCmd(this)">Копировать</button></div>`;
+  document.getElementById('accOverlay').classList.add('open');
+}
+function closeAccModal(){document.getElementById('accOverlay').classList.remove('open')}
+function setAccActive(v){_accActive=v;document.getElementById('aOn').classList.toggle('on',v);document.getElementById('aOff').classList.toggle('on',!v)}
+async function saveAccount(){
+  const btn=document.getElementById('aSave');
+  const name=document.getElementById('aName').value.trim();
+  if(!name){toast('Заполни название','err');return}
+  btn.disabled=true;btn.textContent='...';
+  try{
+    await api('POST','xaccounts',{action:'update',row_id:document.getElementById('aRowId').value,name,note:document.getElementById('aNote').value.trim(),active:_accActive});
+    toast('Сохранено ✓');closeAccModal();await loadAccounts();
+  }catch(e){toast('Ошибка: '+e.message,'err')}
+  finally{btn.disabled=false;btn.textContent='Сохранить'}
+}
+function openConnect(){document.getElementById('connOverlay').classList.add('open')}
+function closeConnect(){document.getElementById('connOverlay').classList.remove('open')}
+async function copyCmd(btn){
+  const code=btn.parentElement.querySelector('code');
+  try{await navigator.clipboard.writeText(code.textContent);btn.textContent='Скопировано'}
+  catch{const r=document.createRange();r.selectNodeContents(code);const s=getSelection();s.removeAllRanges();s.addRange(r);btn.textContent='Выделено'}
+  setTimeout(()=>btn.textContent='Копировать',1500);
 }
 
 /* ── LOGS ── */
@@ -841,6 +1019,7 @@ async function loadLogs(){
   if(range.to)qs.date_to=range.to;
   if(logChannel)qs.channel=logChannel;
   if(logTemplate)qs.template=logTemplate;
+  if(logAccount)qs.account=logAccount;
   if(logStatus)qs.status=logStatus;
   try{
     logData=await api('GET','xlogs',null,qs);
@@ -867,11 +1046,15 @@ function fillLogSelects(){
   const tNames=new Set(templates.map(t=>t.Name).filter(Boolean));
   if(logTemplate)tNames.add(logTemplate);
   fillSelect('lfTemplate','Все шаблоны',[...tNames],logTemplate);
+  const aNames=new Set(accounts.map(a=>a.Name).filter(Boolean));
+  if(logAccount)aNames.add(logAccount);
+  fillSelect('lfAccount','Все аккаунты',[...aNames],logAccount);
   document.getElementById('lfStatus').value=logStatus;
 }
 function setLogSel(){
   logChannel=document.getElementById('lfChannel').value;
   logTemplate=document.getElementById('lfTemplate').value;
+  logAccount=document.getElementById('lfAccount').value;
   logStatus=document.getElementById('lfStatus').value;
   logPage=1;loadLogs();
 }
@@ -947,13 +1130,14 @@ function renderLogsPage(){
   }
   wrap.innerHTML=`<div class="log-table-wrap"><table>
     <thead><tr>
-      <th>Время (МСК)</th><th>Канал</th><th>Статус</th><th>Шаблон</th><th>Тип</th><th>Ошибка</th>
+      <th>Время (МСК)</th><th>Канал</th><th>Аккаунт</th><th>Статус</th><th>Шаблон</th><th>Тип</th><th>Ошибка</th>
     </tr></thead>
     <tbody>${rows.map(l=>{
       const st=String(l.status||'').toLowerCase();
       return`<tr class="log-row" onclick="this.classList.toggle('open')">
         <td style="font:11px/1 'JetBrains Mono',monospace;white-space:nowrap;color:var(--t1)">${l.created_at?fmtMsk(l.created_at):'—'}</td>
         <td style="font-weight:600;color:var(--t1)">${esc(l.channel_name||'?')}</td>
+        <td>${esc(l.account||'—')}</td>
         <td><span class="status-badge ${st}">${st==='success'?'успех':st==='error'?'ошибка':esc(l.status||'?')}</span></td>
         <td>${esc(l.template||'—')}</td>
         <td>${esc(TYPE_LABEL[l.type]||l.type||'—')}</td>
@@ -993,6 +1177,7 @@ if(!ADMIN_KEY){
 }else{
   loadRates();
   loadPause();
+  loadAccounts();
 }
 </script>
 </body>
