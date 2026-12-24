@@ -175,6 +175,11 @@ tr:hover td{background:var(--card2)}
 .field input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 .field input[type=text]:focus,.field input[type=number]:focus{border-color:var(--navy);background:rgba(27,58,107,.03)}
 .field input::placeholder{color:var(--t3)}
+.field select{width:100%;background:#fff;border:1.5px solid var(--border2);border-radius:8px;color:var(--t1);font-size:13px;font-weight:500;padding:9px 12px;outline:none}
+.field select:focus{border-color:var(--navy)}
+.tpl-hint{font-size:11px;color:var(--t2);line-height:1.5;padding:10px 14px;border-bottom:1px solid var(--border)}
+.tpl-hint code{font:11px 'JetBrains Mono',monospace;background:var(--bg);padding:1px 4px;border-radius:3px}
+.tpl-link{color:var(--navy);text-decoration:none}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .field-half label{display:block;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);margin-bottom:6px}
 .field-half input{width:100%;background:#fff;border:1.5px solid var(--border2);border-radius:8px;color:var(--t1);font-size:13px;font-weight:500;padding:9px 12px;transition:.15s;outline:none;-moz-appearance:textfield}
@@ -211,6 +216,7 @@ tr:hover td{background:var(--card2)}
 <nav class="nav">
   <button class="nav-btn on" data-tab="rates">💸 Курсы</button>
   <button class="nav-btn"    data-tab="channels">📡 Каналы</button>
+  <button class="nav-btn"    data-tab="templates">📝 Шаблоны</button>
   <button class="nav-btn"    data-tab="logs">📋 Логи</button>
 </nav>
 
@@ -240,6 +246,18 @@ tr:hover td{background:var(--card2)}
   </div>
   <div class="card">
     <div class="ch-list" id="chWrap"><div class="loading"><span class="spinner"></span>Загружаем...</div></div>
+  </div>
+</div>
+
+<!-- TEMPLATES -->
+<div id="pane-templates" class="hidden">
+  <div class="sec-hd">
+    <span class="sec-lbl">Шаблоны сообщений</span>
+    <button class="btn btn-p btn-sm" onclick="openTplModal()">+ Добавить</button>
+  </div>
+  <div class="card">
+    <div class="tpl-hint">Шаблон — пост в Telegram с метками <code>{usd_new_buy}</code>, <code>{usd_new_sell}</code> и т.д., как в закрепе. Ссылка на пост: «Копировать ссылку» в Telegram, вида <code>t.me/c/123/45</code>. Канал без шаблона берёт закреп из «Extra Exchange (посты)». Изменения в посте подхватываются в течение часа.</div>
+    <div class="ch-list" id="tplWrap"><div class="loading"><span class="spinner"></span>Загружаем...</div></div>
   </div>
 </div>
 
@@ -320,6 +338,10 @@ tr:hover td{background:var(--card2)}
       </div>
     </div>
     <div class="field">
+      <label>Шаблон</label>
+      <select id="fTpl"></select>
+    </div>
+    <div class="field">
       <label>Статус</label>
       <div class="seg">
         <button class="seg-btn on" id="tOn"  onclick="setActive(true)">✓ Активен</button>
@@ -329,6 +351,25 @@ tr:hover td{background:var(--card2)}
     <div class="modal-footer">
       <button class="btn btn-g" onclick="closeModal()">Отмена</button>
       <button class="btn btn-p" id="mSave" onclick="saveChannel()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="tplOverlay" onclick="if(event.target===this)closeTplModal()">
+  <div class="modal">
+    <div class="modal-title" id="tTitle">Новый шаблон</div>
+    <input type="hidden" id="tRowId">
+    <div class="field">
+      <label>Название</label>
+      <input type="text" id="tName" placeholder="Короткий">
+    </div>
+    <div class="field">
+      <label>Ссылка на пост</label>
+      <input type="text" id="tLink" placeholder="https://t.me/c/4394947275/190">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-g" onclick="closeTplModal()">Отмена</button>
+      <button class="btn btn-p" id="tSave" onclick="saveTemplate()">Сохранить</button>
     </div>
   </div>
 </div>
@@ -345,7 +386,7 @@ const CURR={
 };
 const ORDER=['USD_OLD','USD_NEW','EUR','EUR_500'];
 
-let rates=[],channels=[],dirty=false,_media='pinned',_active=true;
+let rates=[],channels=[],templates=[],tplLoaded=false,dirty=false,_media='pinned',_active=true;
 let allLogs=[],logPage=1;const PAGE=100;
 let logFilter='today',customFrom='',customTo='';
 
@@ -354,9 +395,10 @@ document.querySelectorAll('.nav-btn').forEach(btn=>{
   btn.addEventListener('click',()=>{
     const n=btn.dataset.tab;
     document.querySelectorAll('.nav-btn').forEach(t=>t.classList.toggle('on',t===btn));
-    ['rates','channels','logs'].forEach(p=>
+    ['rates','channels','templates','logs'].forEach(p=>
       document.getElementById('pane-'+p).classList.toggle('hidden',p!==n));
     if(n==='channels'&&!channels.length)loadChannels();
+    if(n==='templates')loadTemplates();
     if(n==='logs')loadLogs();
   });
 });
@@ -512,7 +554,7 @@ async function saveRates(){
 async function loadChannels(){
   document.getElementById('chWrap').innerHTML='<div class="loading"><span class="spinner"></span>Загружаем...</div>';
   try{
-    const d=await api('GET','xchannels');
+    const [d]=await Promise.all([api('GET','xchannels'),tplLoaded?null:fetchTemplates()]);
     channels=d.results||[];
     renderChannels();
   }catch(e){
@@ -539,12 +581,17 @@ function renderChannels(){
       <div class="ch-meta">
         <span class="ch-meta-item">⏱ ${ch.interval_minutes||60} мин</span>
         <span class="ch-meta-item">🕐 ${ch.start_hour!=null?ch.start_hour:9}:00–${ch.end_hour!=null?ch.end_hour:21}:00</span>
+        <span class="ch-meta-item">📝 ${esc(tplName(ch.template_id))}</span>
         ${ch.send_without_media?'<span class="ch-meta-item">без медиа</span>':''}
         ${!ch.active?'<span class="ch-meta-item" style="color:var(--dn)">⏸ отключён</span>':''}
       </div>
     </div>`).join('');
 }
-function openModal(ch){
+async function openModal(ch){
+  if(!tplLoaded){try{await fetchTemplates()}catch(e){toast('Шаблоны не загрузились: '+e.message,'err')}}
+  const sel=document.getElementById('fTpl');
+  sel.innerHTML='<option value="">Закреп (по умолчанию)</option>'+templates.map(t=>`<option value="${esc(t._id)}">${esc(t.Name||t.link)}</option>`).join('');
+  sel.value=templates.some(t=>t._id===ch?.template_id)?ch.template_id:'';
   document.getElementById('mTitle').textContent=ch?'Редактировать канал':'Новый канал';
   document.getElementById('rowId').value=ch?._id||'';
   document.getElementById('fName').value=ch?.Name||'';
@@ -585,7 +632,8 @@ async function saveChannel(){
       media_mode:_media,active:_active,note:'',
       interval_minutes:isNaN(interval)?60:interval,
       start_hour:isNaN(startH)?9:startH,
-      end_hour:isNaN(endH)?21:endH
+      end_hour:isNaN(endH)?21:endH,
+      template_id:document.getElementById('fTpl').value
     });
     toast(row_id?'Обновлено ✓':'Добавлено ✓');closeModal();await loadChannels();
   }catch(e){toast('Ошибка: '+e.message,'err')}
@@ -594,6 +642,74 @@ async function saveChannel(){
 async function delChannel(id,name){
   if(!confirm(`Удалить «${name}»?`))return;
   try{await api('POST','xchannels',{action:'delete',row_id:id});toast('Удалено');await loadChannels()}
+  catch(e){toast('Ошибка: '+e.message,'err')}
+}
+
+/* ── TEMPLATES ── */
+const TPL_LINK_RE=/^https?:\/\/t\.me\/(c\/\d+|[A-Za-z0-9_]{4,})\/(\d+\/)?\d+\/?(\?.*)?$/;
+async function fetchTemplates(){
+  const d=await api('GET','xtemplates');
+  templates=d.results||[];tplLoaded=true;
+}
+function tplName(id){
+  if(!id)return'Закреп';
+  const t=templates.find(x=>x._id===id);
+  return t?(t.Name||t.link):'Закреп (шаблон удалён)';
+}
+async function loadTemplates(){
+  document.getElementById('tplWrap').innerHTML='<div class="loading"><span class="spinner"></span>Загружаем...</div>';
+  try{await fetchTemplates();renderTemplates()}
+  catch(e){document.getElementById('tplWrap').innerHTML=`<div class="loading" style="color:var(--dn)">Ошибка: ${e.message}</div>`}
+}
+function renderTemplates(){
+  const wrap=document.getElementById('tplWrap');
+  if(!templates.length){
+    wrap.innerHTML='<div class="empty"><div class="empty-ico">📝</div><div class="empty-txt">Шаблонов пока нет — все каналы берут закреп</div></div>';return;
+  }
+  wrap.innerHTML=templates.map(t=>{
+    const used=channels.filter(c=>c.template_id===t._id).length;
+    return`
+    <div class="ch-card">
+      <div class="ch-info">
+        <div class="ch-name">${esc(t.Name||'Без названия')}</div>
+        <div class="ch-id"><a class="tpl-link" href="${esc(t.link)}" target="_blank" rel="noopener">${esc(t.link)}</a></div>
+      </div>
+      <div class="ch-acts">
+        <button class="btn btn-g btn-sm btn-ico" onclick='openTplModal(${JSON.stringify(t).replace(/'/g,"&#39;")})' title="Ред.">✎</button>
+        <button class="btn btn-d btn-sm btn-ico" onclick="delTemplate('${t._id}')" title="Удал.">✕</button>
+      </div>
+      ${channels.length?`<div class="ch-meta"><span class="ch-meta-item">📡 каналов: ${used}</span></div>`:''}
+    </div>`}).join('');
+}
+function openTplModal(t){
+  document.getElementById('tTitle').textContent=t?'Редактировать шаблон':'Новый шаблон';
+  document.getElementById('tRowId').value=t?._id||'';
+  document.getElementById('tName').value=t?.Name||'';
+  document.getElementById('tLink').value=t?.link||'';
+  document.getElementById('tplOverlay').classList.add('open');
+  setTimeout(()=>document.getElementById('tName').focus(),50);
+}
+function closeTplModal(){document.getElementById('tplOverlay').classList.remove('open')}
+async function saveTemplate(){
+  const btn=document.getElementById('tSave');
+  const row_id=document.getElementById('tRowId').value;
+  const name=document.getElementById('tName').value.trim();
+  const link=document.getElementById('tLink').value.trim();
+  if(!name||!link){toast('Заполни название и ссылку','err');return}
+  if(!TPL_LINK_RE.test(link)){toast('Ссылка должна быть на пост: t.me/c/123/45 или t.me/канал/45','err');return}
+  btn.disabled=true;btn.textContent='...';
+  try{
+    await api('POST','xtemplates',{action:row_id?'update':'create',row_id,name,link,note:''});
+    toast(row_id?'Обновлено ✓':'Добавлено ✓');closeTplModal();await loadTemplates();
+  }catch(e){toast('Ошибка: '+e.message,'err')}
+  finally{btn.disabled=false;btn.textContent='Сохранить'}
+}
+async function delTemplate(id){
+  const t=templates.find(x=>x._id===id);
+  const used=channels.filter(c=>c.template_id===id).length;
+  const warn=used?`\nОн выбран в каналах: ${used}. Они перейдут на закреп.`:'';
+  if(!confirm(`Удалить шаблон «${t?.Name||''}»?${warn}`))return;
+  try{await api('POST','xtemplates',{action:'delete',row_id:id});toast('Удалено');await loadTemplates()}
   catch(e){toast('Ошибка: '+e.message,'err')}
 }
 
