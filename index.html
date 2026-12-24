@@ -151,7 +151,21 @@ tr:hover td{background:var(--card2)}
 .status-badge.skip{background:rgba(217,119,6,.1);color:#B45309}
 
 /* Pagination */
-.pag{display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.pag{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+.pag-jump{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--t3)}
+.pag-jump input{width:56px;background:var(--card);border:1.5px solid var(--border2);border-radius:7px;color:var(--t1);font:12px 'Inter',sans-serif;padding:5px 7px;outline:none;text-align:center;-moz-appearance:textfield}
+.pag-jump input::-webkit-inner-spin-button{-webkit-appearance:none}
+.log-sel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.log-sel select{width:100%;min-width:0;background:var(--card);border:1.5px solid var(--border2);border-radius:8px;color:var(--t2);font:12px 'Inter',sans-serif;font-weight:500;padding:7px 9px;outline:none}
+.log-sel select:focus{border-color:var(--navy)}
+@media(max-width:520px){.log-sel{grid-template-columns:1fr}}
+.log-row{cursor:pointer}
+.log-err{color:var(--dn);font-size:11px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-row.open .log-err{white-space:normal;word-break:break-word;max-width:none}
+.pie-legend-item{cursor:pointer}
+.pie-legend-item:hover{color:var(--navy)}
+.pie-err{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--dn)}
+.ch-meta-item.warn{color:var(--dn);border-color:rgba(224,48,80,.3)}
 .pag-info{font-size:11px;color:var(--t3)}
 .pag-btns{display:flex;gap:4px}
 
@@ -274,8 +288,18 @@ tr:hover td{background:var(--card2)}
     <button class="btn btn-p btn-sm" onclick="applyCustom()">Применить</button>
   </div>
 
+  <div class="log-sel">
+    <select id="lfChannel" onchange="setLogSel()"><option value="">Все каналы</option></select>
+    <select id="lfTemplate" onchange="setLogSel()"><option value="">Все шаблоны</option></select>
+    <select id="lfStatus" onchange="setLogSel()">
+      <option value="">Все статусы</option>
+      <option value="success">Успешно</option>
+      <option value="error">Ошибки</option>
+    </select>
+  </div>
+
   <div class="stats-row">
-    <div class="stat-card"><div class="stat-val" id="st-today">—</div><div class="stat-lbl">Сегодня</div></div>
+    <div class="stat-card"><div class="stat-val" id="st-total">—</div><div class="stat-lbl">Всего</div></div>
     <div class="stat-card"><div class="stat-val" id="st-ok">—</div><div class="stat-lbl">Успешно</div></div>
     <div class="stat-card"><div class="stat-val" id="st-err">—</div><div class="stat-lbl">Ошибки</div></div>
   </div>
@@ -291,6 +315,7 @@ tr:hover td{background:var(--card2)}
   </div>
   <div class="pag hidden" id="pag">
     <span class="pag-info" id="pagInfo"></span>
+    <div class="pag-jump">стр. <input type="number" id="pagInput" min="1" onchange="gotoPage(this.value)"> из <span id="pagPages">1</span></div>
     <div class="pag-btns">
       <button class="btn btn-g btn-sm" id="pagPrev" onclick="changePage(-1)">← Пред</button>
       <button class="btn btn-g btn-sm" id="pagNext" onclick="changePage(1)">След →</button>
@@ -384,7 +409,7 @@ const CURR={
 const ORDER=['USD_OLD','USD_NEW','EUR','EUR_500'];
 
 let rates=[],channels=[],templates=[],tplLoaded=false,dirty=false,_media='pinned',_active=true;
-let allLogs=[],logPage=1;const PAGE=100;
+let logData=null,logPage=1,logChannel='',logTemplate='',logStatus='';const PAGE=100;
 let logFilter='today',customFrom='',customTo='';
 
 /* ── Nav ── */
@@ -406,7 +431,7 @@ document.querySelectorAll('.lf-btn').forEach(btn=>{
     logFilter=btn.dataset.f;
     document.querySelectorAll('.lf-btn').forEach(b=>b.classList.toggle('on',b===btn));
     document.getElementById('customRange').classList.toggle('hidden',logFilter!=='custom');
-    if(logFilter!=='custom')loadLogs();
+    if(logFilter!=='custom'){logPage=1;loadLogs()}
   });
 });
 
@@ -414,30 +439,23 @@ function applyCustom(){
   customFrom=document.getElementById('dateFrom').value;
   customTo=document.getElementById('dateTo').value;
   if(!customFrom&&!customTo){toast('Выбери хотя бы одну дату','err');return}
-  loadLogs();
+  logPage=1;loadLogs();
 }
 
+function mskNow(){
+  const d=new Date(Date.now()+3*3600000);
+  return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),d.getUTCHours(),d.getUTCMinutes());
+}
 function getDateRange(){
-  const now=new Date();
+  const now=mskNow();
   const pad=n=>String(n).padStart(2,'0');
-  // SeaTable SQL needs "YYYY-MM-DD HH:mm" (space, not T)
+  // SeaTable SQL needs "YYYY-MM-DD HH:mm" (space, not T); values are Moscow time
   const fmt=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  if(logFilter==='today'){
-    const s=new Date(now); s.setHours(0,0,0,0);
-    return{from:fmt(s),to:fmt(now)};
-  }
-  if(logFilter==='yesterday'){
-    const s=new Date(now); s.setDate(s.getDate()-1); s.setHours(0,0,0,0);
-    const e=new Date(s); e.setHours(23,59,0,0);
-    return{from:fmt(s),to:fmt(e)};
-  }
-  if(logFilter==='30d'){
-    const s=new Date(now); s.setDate(s.getDate()-30); s.setHours(0,0,0,0);
-    return{from:fmt(s),to:fmt(now)};
-  }
-  if(logFilter==='custom'){
-    return{from:customFrom?customFrom+' 00:00':'',to:customTo?customTo+' 23:59':''};
-  }
+  const day=(offset,h,m)=>{const d=new Date(now);d.setDate(d.getDate()+offset);d.setHours(h,m,0,0);return d};
+  if(logFilter==='today')return{from:fmt(day(0,0,0)),to:fmt(day(0,23,59))};
+  if(logFilter==='yesterday')return{from:fmt(day(-1,0,0)),to:fmt(day(-1,23,59))};
+  if(logFilter==='30d')return{from:fmt(day(-30,0,0)),to:fmt(day(0,23,59))};
+  if(logFilter==='custom')return{from:customFrom?customFrom+' 00:00':'',to:customTo?customTo+' 23:59':''};
   return{from:'',to:''};
 }
 
@@ -578,7 +596,7 @@ function renderChannels(){
       <div class="ch-meta">
         <span class="ch-meta-item">⏱ ${ch.interval_minutes||60} мин</span>
         <span class="ch-meta-item">🕐 ${ch.start_hour!=null?ch.start_hour:9}:00–${ch.end_hour!=null?ch.end_hour:21}:00</span>
-        <span class="ch-meta-item">📝 ${esc(tplName(ch.template_id))}</span>
+        <span class="ch-meta-item${templates.some(t=>t._id===ch.template_id)?'':' warn'}">📝 ${esc(tplName(ch.template_id))}</span>
         ${ch.send_without_media?'<span class="ch-meta-item">без медиа</span>':''}
         ${!ch.active?'<span class="ch-meta-item" style="color:var(--dn)">⏸ отключён</span>':''}
       </div>
@@ -587,8 +605,10 @@ function renderChannels(){
 async function openModal(ch){
   if(!tplLoaded){try{await fetchTemplates()}catch(e){toast('Шаблоны не загрузились: '+e.message,'err')}}
   const sel=document.getElementById('fTpl');
-  sel.innerHTML='<option value="">Закреп (по умолчанию)</option>'+templates.map(t=>`<option value="${esc(t._id)}">${esc(t.Name||t.link)}</option>`).join('');
-  sel.value=templates.some(t=>t._id===ch?.template_id)?ch.template_id:'';
+  sel.innerHTML=templates.length
+    ?templates.map(t=>`<option value="${esc(t._id)}">${esc(t.Name||t.link)}</option>`).join('')
+    :'<option value="">Сначала добавьте шаблон</option>';
+  sel.value=templates.some(t=>t._id===ch?.template_id)?ch.template_id:(templates[0]?._id||'');
   document.getElementById('mTitle').textContent=ch?'Редактировать канал':'Новый канал';
   document.getElementById('rowId').value=ch?._id||'';
   document.getElementById('fName').value=ch?.Name||'';
@@ -619,6 +639,7 @@ async function saveChannel(){
   const name=document.getElementById('fName').value.trim();
   const chId=document.getElementById('fId').value.trim();
   if(!name||!chId){toast('Заполни название и ID','err');return}
+  if(!document.getElementById('fTpl').value){toast('Выбери шаблон — без него рассылка не идёт','err');return}
   const interval=parseInt(document.getElementById('fInterval').value)||60;
   const startH=parseInt(document.getElementById('fStart').value);
   const endH=parseInt(document.getElementById('fEnd').value);
@@ -649,9 +670,9 @@ async function fetchTemplates(){
   templates=d.results||[];tplLoaded=true;
 }
 function tplName(id){
-  if(!id)return'Закреп';
+  if(!id)return'нет шаблона — не отправляется';
   const t=templates.find(x=>x._id===id);
-  return t?(t.Name||t.link):'Закреп (шаблон удалён)';
+  return t?(t.Name||t.link):'шаблон удалён — не отправляется';
 }
 async function loadTemplates(){
   document.getElementById('tplWrap').innerHTML='<div class="loading"><span class="spinner"></span>Загружаем...</div>';
@@ -661,7 +682,7 @@ async function loadTemplates(){
 function renderTemplates(){
   const wrap=document.getElementById('tplWrap');
   if(!templates.length){
-    wrap.innerHTML='<div class="empty"><div class="empty-ico">📝</div><div class="empty-txt">Шаблонов пока нет — все каналы берут закреп</div></div>';return;
+    wrap.innerHTML='<div class="empty"><div class="empty-ico">📝</div><div class="empty-txt">Шаблонов пока нет — без шаблона каналы не получают рассылку</div></div>';return;
   }
   wrap.innerHTML=templates.map(t=>{
     const used=channels.filter(c=>c.template_id===t._id).length;
@@ -704,7 +725,7 @@ async function saveTemplate(){
 async function delTemplate(id){
   const t=templates.find(x=>x._id===id);
   const used=channels.filter(c=>c.template_id===id).length;
-  const warn=used?`\nОн выбран в каналах: ${used}. Они перейдут на закреп.`:'';
+  const warn=used?`\nОн выбран в каналах: ${used}. Они перестанут получать рассылку.`:'';
   if(!confirm(`Удалить шаблон «${t?.Name||''}»?${warn}`))return;
   try{await api('POST','xtemplates',{action:'delete',row_id:id});toast('Удалено');await loadTemplates()}
   catch(e){toast('Ошибка: '+e.message,'err')}
@@ -716,15 +737,19 @@ const PIE_COLORS=['#1B3A6B','#3B82F6','#7C3AED','#D97706','#DB2777','#22A65E','#
 async function loadLogs(){
   document.getElementById('logsWrap').innerHTML='<div class="loading"><span class="spinner"></span>Загружаем логи...</div>';
   document.getElementById('pag').classList.add('hidden');
-  document.getElementById('chartWrap').style.display='none';
+  if(!tplLoaded)fetchTemplates().then(fillLogSelects).catch(()=>{});
+  if(!channels.length)api('GET','xchannels').then(d=>{channels=d.results||[];fillLogSelects()}).catch(()=>{});
   const range=getDateRange();
-  const qs={};
+  const qs={page:logPage,page_size:PAGE};
   if(range.from)qs.date_from=range.from;
   if(range.to)qs.date_to=range.to;
+  if(logChannel)qs.channel=logChannel;
+  if(logTemplate)qs.template=logTemplate;
+  if(logStatus)qs.status=logStatus;
   try{
-    const d=await api('GET','xlogs',null,qs);
-    allLogs=d.results||[];
-    logPage=1;
+    logData=await api('GET','xlogs',null,qs);
+    if(logPage>logData.pages&&logData.total){logPage=logData.pages;return loadLogs()}
+    fillLogSelects();
     renderLogStats();
     renderPie();
     renderLogsPage();
@@ -733,29 +758,43 @@ async function loadLogs(){
   }
 }
 
+function fillSelect(id,first,values,current){
+  const el=document.getElementById(id);
+  el.innerHTML=`<option value="">${first}</option>`+values.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  el.value=values.includes(current)?current:'';
+}
+function fillLogSelects(){
+  const chNames=new Set(channels.map(c=>c.Name).filter(Boolean));
+  (logData?.by_channel||[]).forEach(c=>chNames.add(c.channel_name));
+  if(logChannel)chNames.add(logChannel);
+  fillSelect('lfChannel','Все каналы',[...chNames].sort((a,b)=>a.localeCompare(b)),logChannel);
+  const tNames=new Set(templates.map(t=>t.Name).filter(Boolean));
+  if(logTemplate)tNames.add(logTemplate);
+  fillSelect('lfTemplate','Все шаблоны',[...tNames],logTemplate);
+  document.getElementById('lfStatus').value=logStatus;
+}
+function setLogSel(){
+  logChannel=document.getElementById('lfChannel').value;
+  logTemplate=document.getElementById('lfTemplate').value;
+  logStatus=document.getElementById('lfStatus').value;
+  logPage=1;loadLogs();
+}
+function filterChannel(name){
+  logChannel=logChannel===name?'':name;logPage=1;loadLogs();
+}
+
 function renderLogStats(){
-  const today=new Date();today.setHours(0,0,0,0);
-  let todayCnt=0,okCnt=0,errCnt=0;
-  allLogs.forEach(l=>{
-    const st=String(l.status||'').toLowerCase();
-    if(st==='success')okCnt++;
-    if(st==='error')errCnt++;
-    if(l.created_at){
-      const d=new Date(l.created_at.replace(' ','T'));
-      if(d>=today)todayCnt++;
-    }
-  });
-  document.getElementById('st-today').textContent=todayCnt;
-  document.getElementById('st-ok').textContent=okCnt;
-  document.getElementById('st-err').textContent=errCnt;
+  const n=v=>Number(v||0).toLocaleString('ru-RU');
+  document.getElementById('st-total').textContent=n(logData.total);
+  document.getElementById('st-ok').textContent=n(logData.success);
+  document.getElementById('st-err').textContent=n(logData.error);
 }
 
 function renderPie(){
-  if(!allLogs.length){document.getElementById('chartWrap').style.display='none';return}
-  const counts={};
-  allLogs.forEach(l=>{const n=l.channel_name||'?';counts[n]=(counts[n]||0)+1});
-  const sorted=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
-  const total=allLogs.length;
+  const rows=logData.by_channel||[];
+  if(!rows.length){document.getElementById('chartWrap').style.display='none';return}
+  const sorted=rows.map(r=>[r.channel_name,r.total,r.error]);
+  const total=sorted.reduce((a,r)=>a+r[1],0)||1;
   document.getElementById('chartWrap').style.display='flex';
   const canvas=document.getElementById('pieCanvas');
   const ctx=canvas.getContext('2d');
@@ -771,19 +810,20 @@ function renderPie(){
     start+=angle;
   });
   const legend=document.getElementById('pieLegend');
-  legend.innerHTML=sorted.map(([name,cnt],i)=>`
-    <div class="pie-legend-item">
+  legend.innerHTML=sorted.map(([name,cnt,err],i)=>`
+    <div class="pie-legend-item" data-ch="${esc(name)}" title="Показать только этот канал">
       <span class="pie-dot" style="background:${PIE_COLORS[i%PIE_COLORS.length]}"></span>
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</span>
-      <span class="pie-count">${cnt}</span>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${name===logChannel?'font-weight:700;color:var(--navy)':''}">${esc(name)}</span>
+      ${err?`<span class="pie-err">${err} ош.</span>`:''}
+      <span class="pie-count">${cnt.toLocaleString('ru-RU')}</span>
     </div>`).join('');
+  legend.querySelectorAll('.pie-legend-item').forEach(el=>el.onclick=()=>filterChannel(el.dataset.ch));
   const tooltip=document.getElementById('pieTooltip');
   canvas.onmousemove=e=>{
     const rect=canvas.getBoundingClientRect();
     const scaleX=canvas.width/rect.width,scaleY=canvas.height/rect.height;
     const x=(e.clientX-rect.left)*scaleX-60,y=(e.clientY-rect.top)*scaleY-60;
-    const dist=Math.sqrt(x*x+y*y);
-    if(dist>55){tooltip.style.display='none';return}
+    if(Math.sqrt(x*x+y*y)>55){tooltip.style.display='none';return}
     let angle=Math.atan2(y,x)+Math.PI/2;
     if(angle<0)angle+=Math.PI*2;
     let acc=0,found=null;
@@ -800,50 +840,55 @@ function renderPie(){
   canvas.onmouseleave=()=>tooltip.style.display='none';
 }
 
+const TYPE_LABEL={pinned:'Из поста',none:'Текст',png:'Картинка'};
 function renderLogsPage(){
   const wrap=document.getElementById('logsWrap');
   const pag=document.getElementById('pag');
-  if(!allLogs.length){
-    wrap.innerHTML='<div class="empty"><div class="empty-ico">📋</div><div class="empty-txt">Логов нет за этот период</div></div>';
+  const rows=logData.results||[];
+  if(!rows.length){
+    wrap.innerHTML='<div class="empty"><div class="empty-ico">📋</div><div class="empty-txt">Логов нет по этому фильтру</div></div>';
     pag.classList.add('hidden');return;
   }
-  const total=allLogs.length;
-  const pages=Math.ceil(total/PAGE);
-  const slice=allLogs.slice((logPage-1)*PAGE,logPage*PAGE);
   wrap.innerHTML=`<div class="log-table-wrap"><table>
     <thead><tr>
-      <th>Время (МСК)</th><th>Канал</th><th>Статус</th><th>Тип</th><th>Ошибка</th>
+      <th>Время (МСК)</th><th>Канал</th><th>Статус</th><th>Шаблон</th><th>Тип</th><th>Ошибка</th>
     </tr></thead>
-    <tbody>${slice.map(l=>{
+    <tbody>${rows.map(l=>{
       const st=String(l.status||'').toLowerCase();
-      const dt=l.created_at?fmtMsk(l.created_at):'—';
-      return`<tr>
-        <td style="font:11px/1 'JetBrains Mono',monospace;white-space:nowrap;color:var(--t1)">${dt}</td>
+      return`<tr class="log-row" onclick="this.classList.toggle('open')">
+        <td style="font:11px/1 'JetBrains Mono',monospace;white-space:nowrap;color:var(--t1)">${l.created_at?fmtMsk(l.created_at):'—'}</td>
         <td style="font-weight:600;color:var(--t1)">${esc(l.channel_name||'?')}</td>
-        <td><span class="status-badge ${st}">${esc(l.status||'?')}</span></td>
-        <td>${esc(l.type||'—')}</td>
-        <td style="color:var(--dn);font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.error_message||'')}</td>
+        <td><span class="status-badge ${st}">${st==='success'?'успех':st==='error'?'ошибка':esc(l.status||'?')}</span></td>
+        <td>${esc(l.template||'—')}</td>
+        <td>${esc(TYPE_LABEL[l.type]||l.type||'—')}</td>
+        <td class="log-err">${esc(l.error_message||'')}</td>
       </tr>`;
     }).join('')}</tbody>
   </table></div>`;
-  const pagInfo=document.getElementById('pagInfo');
-  pagInfo.textContent=`${(logPage-1)*PAGE+1}–${Math.min(logPage*PAGE,total)} из ${total}`;
+  const total=logData.total,pages=logData.pages;
+  const from=(logPage-1)*PAGE+1,to=Math.min(logPage*PAGE,total);
+  document.getElementById('pagInfo').textContent=`${from.toLocaleString('ru-RU')}–${to.toLocaleString('ru-RU')} из ${total.toLocaleString('ru-RU')}`;
+  document.getElementById('pagInput').value=logPage;
+  document.getElementById('pagInput').max=pages;
+  document.getElementById('pagPages').textContent=pages.toLocaleString('ru-RU');
   document.getElementById('pagPrev').disabled=logPage<=1;
   document.getElementById('pagNext').disabled=logPage>=pages;
   pag.classList.toggle('hidden',pages<=1);
 }
 
-function changePage(d){logPage+=d;renderLogsPage();window.scrollTo(0,0)}
+function changePage(d){gotoPage(logPage+d)}
+function gotoPage(n){
+  const p=Math.min(Math.max(parseInt(n)||1,1),logData?.pages||1);
+  if(p===logPage&&logData){document.getElementById('pagInput').value=p;return}
+  logPage=p;loadLogs();window.scrollTo(0,0);
+}
 
 function fmtMsk(s){
   try{
-    const str=s.includes('T')?s:s.replace(' ','T');
-    const d=new Date(str.includes('+')||str.includes('Z')?str:str+'Z');
-    // If already has timezone info, use directly; otherwise assume UTC and add 3h
-    const hasTZ=str.includes('+')&&!str.endsWith('+');
-    const dt=hasTZ?new Date(str):new Date(d.getTime()+3*3600000);
-    const pad=n=>String(n).padStart(2,'0');
-    return`${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+    let str=String(s).replace(' ','T');
+    if(!/[+-]\d\d:\d\d$|Z$/.test(str))str+='+03:00';
+    const p=Object.fromEntries(new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(str)).map(x=>[x.type,x.value]));
+    return`${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
   }catch{return s}
 }
 
