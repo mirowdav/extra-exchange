@@ -181,6 +181,7 @@ tr:hover td{background:var(--card2)}
 .pie-legend-item:hover{color:var(--navy)}
 .pie-err{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--dn)}
 .ch-meta-item.warn{color:var(--dn);border-color:rgba(224,48,80,.3)}
+.ch-meta-item.rot{color:var(--ac);border-color:currentColor}
 .pag-info{font-size:11px;color:var(--t3)}
 .pag-btns{display:flex;gap:4px}
 
@@ -376,6 +377,7 @@ tr:hover td{background:var(--card2)}
     <div class="field">
       <label>Telegram ID</label>
       <input type="text" id="fId" placeholder="-100123456789">
+      <div style="font-size:10px;color:var(--t3);margin-top:4px;line-height:1.4">Один и тот же чат у разных аккаунтов вводите в одном виде (везде ID или везде @username), тогда посты будут чередоваться.</div>
     </div>
     <div class="field">
       <label>Интервал рассылки (мин)</label>
@@ -750,6 +752,23 @@ async function loadChannels(){
 }
 function accChannels(){return channels.filter(c=>c.account_id===curAccount)}
 function accTemplates(){return templates.filter(t=>t.account_id===curAccount)}
+function normChat(v){
+  let s=String(v||'').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^t\.me\//,'').replace(/^@+/,'').replace(/\/+$/,'');
+  if(/^-?\d+$/.test(s))s=s.startsWith('-100')?s.slice(4):s.replace(/^-/,'');
+  return s;
+}
+// same chat at other active accounts → script spreads posts evenly (step = min interval / N)
+function rotationInfo(ch){
+  if(!ch.active)return null;
+  const key=normChat(ch.channel_id);if(!key)return null;
+  const isOn=id=>accounts.find(a=>a._id===id)?.active!==false;
+  if(!isOn(ch.account_id))return null;
+  const rows=channels.filter(c=>c.active&&isOn(c.account_id)&&normChat(c.channel_id)===key);
+  const others=[...new Set(rows.filter(c=>c.account_id!==ch.account_id).map(c=>accName(c.account_id)))];
+  if(!others.length)return null;
+  const step=Math.min(...rows.map(c=>c.interval_minutes||60))/rows.length;
+  return {others,step:Math.round(step*10)/10};
+}
 function renderChannels(){
   const wrap=document.getElementById('chWrap');
   const list=accChannels();
@@ -772,6 +791,7 @@ function renderChannels(){
         <span class="ch-meta-item">⏱ ${ch.interval_minutes||60} мин</span>
         <span class="ch-meta-item">🕐 ${ch.start_hour!=null?ch.start_hour:9}:00–${ch.end_hour!=null?ch.end_hour:21}:00</span>
         <span class="ch-meta-item${templates.some(t=>t._id===ch.template_id)?'':' warn'}">📝 ${esc(tplName(ch.template_id))}</span>
+        ${(r=>r?`<span class="ch-meta-item rot" title="Посты в этот чат от разных аккаунтов идут по очереди, с равным шагом">⇄ чередуется с ${esc(r.others.join(', '))} · шаг ${r.step} мин</span>`:'')(rotationInfo(ch))}
         ${ch.send_without_media?'<span class="ch-meta-item">без медиа</span>':''}
         ${!ch.active?'<span class="ch-meta-item" style="color:var(--dn)">⏸ отключён</span>':''}
       </div>
@@ -817,11 +837,12 @@ async function saveChannel(){
   if(!name||!chId){toast('Заполни название и ID','err');return}
   if(!curAccount){toast('Сначала выбери аккаунт','err');return}
   if(!document.getElementById('fTpl').value){toast('Выбери шаблон — без него рассылка не идёт','err');return}
-  const norm=v=>String(v||'').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^t\.me\//,'@').replace(/\/$/,'');
-  const dup=channels.find(c=>c._id!==row_id&&norm(c.channel_id)===norm(chId));
+  const dup=channels.find(c=>c._id!==row_id&&normChat(c.channel_id)===normChat(chId));
   if(dup){
-    const who=dup.account_id===curAccount?'у этого же аккаунта':`у аккаунта «${accName(dup.account_id)}»`;
-    if(!confirm(`Этот чат уже есть ${who} («${dup.Name}»). Сохранить ещё раз? Тогда в чат будут приходить оба поста.`))return;
+    const msg=dup.account_id===curAccount
+      ?`Этот чат уже есть у этого же аккаунта («${dup.Name}»). Сохранить ещё раз? Тогда в чат будут приходить оба поста.`
+      :`Этот чат уже есть у аккаунта «${accName(dup.account_id)}» («${dup.Name}»). Посты аккаунтов будут идти по очереди, с равным шагом (интервал ÷ число аккаунтов). Сохранить?`;
+    if(!confirm(msg))return;
   }
   const interval=parseInt(document.getElementById('fInterval').value)||60;
   const startH=parseInt(document.getElementById('fStart').value);
